@@ -1,0 +1,70 @@
+Color code the output like the format in setup_rocm_full_45_20260427.sh.
+
+
+=======================================================================================
+Regarding the repo with your comments below, what is the recommended fix for this?
+
+Version drift: you targeted 7.2.1 but installed 7.2.2. summary.txt declares the ROCm target as 7.2.1, and the amdgpu-install .deb you pulled is version-pinned to 7.2.1.70201-1. But once you added the rolling repo with deb [...] https://repo.radeon.com/rocm/apt/debian/ noble main and ran apt-get install rocm-dev rocm-libs rocm-smi, APT happily upgraded everything to whatever's latest in that channel — which amd-smi version confirms as ROCm 7.2.2. If you actually want 7.2.1, pin the repo URL to the versioned path (https://repo.radeon.com/rocm/apt/7.2.1/) and add APT pinning, or skip the second repo setup entirely.
+
+
+
+=======================================================================================Update the script to detect either noble (Ubuntu 24.04) or jammy (Ubuntu 22.04) and change the commands that
+reflect either noble or jammy with the appropriate word (noble or jammy).
+
+
+
+=======================================================================================
+Explain apt-key, which I thought was current and worked everywhere. Also, I agree with Replace apt-key with signed-by for Kitware.
+
+Deprecated apt-key. wget ... kitware-archive-latest.asc | sudo apt-key add - works but emits warnings on noble — apt-key is deprecated. The ROCm key uses the modern pattern correctly (gpg --dearmor -o /usr/share/keyrings/...); apply the same pattern to Kitware:
+
+
+
+
+=======================================================================================
+If you are suggesting update the code per your suggestion, please do so:
+
+echo '/opt/rocm/lib' | sudo tee /etc/ld.so.conf.d/rocm.conf
+sudo ldconfig
+echo 'export PATH=/opt/rocm/bin:$PATH' | sudo tee /etc/profile.d/rocm.sh
+
+
+
+=======================================================================================
+Please add code to (in a minimal amount of time) verify that "rocBLAS works on this GPU", per your comments below.
+
+No post-install validation actually exercises the GPU. You capture rocm-smi and amd-smi output, which confirms the device is visible, but nothing verifies the runtime is functional end-to-end. Worth adding: rocminfo | grep -E 'Name:.*gfx', hipconfig --full, and at minimum a one-shot rocblas-bench run (e.g., a small SGEMM) so a green summary actually means "rocBLAS works on this GPU," not just "rocBLAS built."
+
+
+
+=======================================================================================
+To confirm RVS, I am thinking we can run then validate everything works. Do you think that is the best was to do it?
+
+sudo /opt/rocm-7.2.2/bin/rvs -c /opt/rocm/share/rocm-validation-suite/conf/gpup_single.conf
+
+
+
+
+=======================================================================================
+Yes please do the following:
+Add a real validation step at the end: rocminfo, hipconfig --full, and a tiny rocblas-bench SGEMM. Make this the actual PASS/FAIL signal rather than just "installer exit code was 0."
+
+
+=======================================================================================
+Yes. please do this:
+Persist PATH and LD_LIBRARY_PATH via /etc/profile.d/rocm.sh and /etc/ld.so.conf.d/rocm.conf so subsequent sessions work without re-exporting.
+
+
+
+=======================================================================================
+Do NOT do this as I am still thinking about it:
+Reduce to one reboot by sequencing: system upgrade → install amdgpu-dkms and userspace → single reboot → verify.
+
+
+
+
+=======================================================================================
+I agree and please implement this:
+Detect the GPU arch from rocminfo instead of hardcoding -a gfx942, so the same script works on MI200/MI300 variants without edits.
+
+

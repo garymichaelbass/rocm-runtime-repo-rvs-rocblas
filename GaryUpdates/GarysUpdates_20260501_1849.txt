@@ -1,0 +1,84 @@
+Use setup_rocm_full_45_20260427.sh as a stylings reference.
+
+Color code output like setup_rocm_full_45_20260427.sh.
+
+These updates are similar to the coding techniques in the attached setup_rocm_full_45_20260427.sh.
+
+Color code the output like the format in setup_rocm_full_45_20260427.sh.
+
+
+
+
+rocm-runtime-repo-rvs-rocblas
+
+Update rocm-runtime-repo-rvs-rocblas_20260502_0810_Leapfrog_aptget_outputdir_systeminfo.sh
+
+
+Update the attached rocm-runtime-repo-rvs-rocblas_20260502_0810_Leapfrog_aptget_outputdir_systeminfo.sh
+
+Replace apt with apt-get.
+
+Create a directory called installation_output. Within the installation_output directory, 
+create a directory with a naming convention of YYYYMMDD_HHMMSS for the output of the script.
+Here is an example of the naming convention from the rocblas_tests. 
+Z:\SoftwareDev\AIandML\Projects\Project51_InstallROCm_SshRun8BLAS_202602418\rocblas_tests\20260501_1813
+Z:\SoftwareDev\AIandML\Projects\Project51_InstallROCm_SshRun8BLAS_202602418\rocblas_tests\20260501_1121
+Z:\SoftwareDev\AIandML\Projects\Project51_InstallROCm_SshRun8BLAS_202602418\rocblas_tests\20260501_1028
+
+
+Create an output file named <SCRIPT_NAME>.output.txt which contains all of the output from the script.
+If the script is named 
+rocm-runtime-repo-rvs-rocblas_20260502_0810_Leapfrog_aptget_outputdir_systeminfo.sh, the output script will be named
+rocm-runtime-repo-rvs-rocblas_20260502_0810_Leapfrog_aptget_outputdir_systeminfo.sh.output.txt.
+
+In the YYYYMMDD_HHMMSS results directory, create a file called commands_executed.txt that lists 
+each command executed as it was executed on the remote VM without the leading SSH syntax, per the following example.
+Note that "ssh -i /c/Users/gary/.ssh/gmb-amd-ssh-key ....." is not included
+
+sudo apt update  # Update the list of available packages (does not install pkgs)
+sudo apt install -y gfortran  # Install Fortran BLAS/LAPACK symbols used by executables
+sudo apt install -y libgtest-dev  # Install Google Test (GTest) unit testing framework
+sudo apt remove cmake cmake-data -y  # Remove old cmake as it is version 3.22 is outdated
+
+
+
+At the start of the script and at the end of the script, display how to remotely login to the VM, as follows:
+
+  Connection Details:
+    BASH:    ssh -i /c/Users/gary/.ssh/gmb-amd-ssh-key root@134.199.198.202
+    Windows: ssh -i C:\Users\gary\.ssh\gmb-amd-ssh-key root@134.199.198.202
+
+  Hostname       : ubuntu-gpu-mi300x1-192gb-devcloud-atl1
+  Remote Host IP : 134.199.198.202
+  Remote User    : root
+  Ubuntu Version : 24.04 LTS (noble)
+  ROCm Version   : 7.2.1
+  AMDGPU URL     : https://repo.radeon.com/amdgpu-install/7.2.1/ubuntu/noble/amdgpu-install_7.2.1.70201-1_all.deb
+  SSH Key        : /c/Users/gary/.ssh/gmb-amd-ssh-key
+
+At the start of the script, run and display the output of these commands:
+date  # Date
+lsb_release -a  # OS version & Ubuntu release
+uname -a  # Linux Kernel Version
+amd-smi version  # AMD SMI Tool & Library Versions
+lscpu | grep -E "Model name|Socket|Core|Thread|CPU\(s\)|MHz"  # CPU Model & Core Count
+
+At the end of the script, run and display the output of these commands:
+date  # Date
+lsb_release -a  # OS version & Ubuntu release
+uname -a  # Linux Kernel Version
+amd-smi version  # AMD SMI Tool & Library Versions
+lscpu | grep -E "Model name|Socket|Core|Thread|CPU\(s\)|MHz"  # CPU Model & Core Count
+rocm-smi --showproductname  # GPU Product SKU and Identification
+numactl --hardware  # NUMA Topology & Memory Layout
+free -h  # Memory (RAM)
+lsblk -o NAME,SIZE,TYPE,MOUNTPOINT  # Block Devices & Mount Points
+nproc --all && echo "Total CPU Threads: $(nproc --all)"  # Total CPU Thread Count
+rocm-smi --showmeminfo vram  # AMD GPU Details (Model, VRAM)
+rocm-smi  # GPU Live Telemetry (Temp, Power, Clocks)
+lspci -vv -d 1002: | grep -E 'AMD|LnkCap:|LnkSta:|Region'  # GPU PCIe Link & Memory Regions
+cat /opt/rocm/.info/version  # ROCm version
+dkms status  # Kernel Modules (DKMS) Status
+df -h  # Disk usage
+source /etc/os-release && printf '%s (%s)\n' "$PRETTY_NAME" "$VERSION_CODENAME"  # Ubuntu OS Version / Release
+

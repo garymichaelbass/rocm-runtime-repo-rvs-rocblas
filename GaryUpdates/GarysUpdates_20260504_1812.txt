@@ -1,0 +1,241 @@
+
+/z/SoftwareDev/AIandML/Projects/Project58_rocm-runtime-repo-rvs-rocblas_20260430/outputs/20260504_032915
+
+attach rocblas-bench.txt
+attach run.log
+attach rocm-runtime-repo-rvs-rocblas_20260504_0327_VersionAndRepoFixes.sh
+attach validation.txt
+
+attach rocblas-bench.txt
+attach run.log
+attach rocm-runtime-repo-rvs-rocblas_20260504_0327_VersionAndRepoFixes.sh
+attach validation.txt
+
+
+Monday revisions for rocm-runtime-repo-rvs-rocblas_20260504_0327_VersionAndRepoFixes.sh
+
+Below are a list of updates and/or questions regarding the latest version of my shell script.
+
+attach rocblas-bench.txt
+attach run.log
+attach rocm-runtime-repo-rvs-rocblas_20260504_0327_VersionAndRepoFixes.sh
+attach validation.txt
+attach summary.txt
+
+=====================================================================================================
+Gary: 
+At the start of the program, give an estimate of total running to inform the user, with something like one of the following phrases.
+
+Note: The estimated duration for this script is 12 to 15 minutes.
+Note: This script requires approximately 12–15 minutes to complete.
+
+=====================================================================================================
+Gary:
+At the end of "run.log" (20260430/outputs/20260504_032915/run.log), 
+it states "Failed cmds total : 6".
+
+After the "Failed cmds total" line, give a brief listing and description of each failure.
+
+In summary.txt, do the same thing and create a section called Fails
+----------------------------------------------------------------
+  Fails
+----------------------------------------------------------------
+
+
+/Project58_rocm-runtime-repo-rvs-rocblas_20260430/outputs/20260504_032915/run.log
+
+
+Run Timing:
+    Start             : 2026-05-04 03:29:15
+    Completed         : 2026-05-04 03:36:03
+    Duration          : 0h 6m 48s
+    Failed cmds total : 6
+
+
+In /Project58_rocm-runtime-repo-rvs-rocblas_20260430/outputs/20260504_032915/run.log, here's a failing section.
+
+── 2026-05-04 03:34:14 ── STEP 20 ──────────────────────────────────────────────
+Remote_Version: $ ssh -i /c/Users/gary/.ssh/gmb-amd-ssh-key -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -o ServerAliveInterval=30 -o ServerAliveCountMax=4 -o BatchMode=yes root@129.212.177.29 sudo reboot  # Reboot remote host
+Local_Version:  $ sudo reboot  # Reboot remote host
+
+ Wait for remote to come back online
+[03:34:30] Attempt 1: probing root@129.212.177.29 ...
+[OK]    Remote is back. New boot_id: 18f0a1e5-e4e0-4fc9-ac9a-23ec2b4aee20 (reboot confirmed).
+[Phase complete] ROCm runtime install — FAIL (297s, 1 failed command(s))
+
+
+In /Project58_rocm-runtime-repo-rvs-rocblas_20260430/outputs/20260504_032915/run.log, here's a failing section.
+
+
+Running kernel seems to be up-to-date.
+
+No services need to be restarted.
+
+No containers need to be restarted.
+
+No user sessions are running outdated binaries.
+
+No VM guests are running outdated hypervisor (qemu) binaries on this host.
+[Phase complete] RVS install — FAIL (27s, 1 failed command(s))
+
+
+
+
+
+In /Project58_rocm-runtime-repo-rvs-rocblas_20260430/outputs/20260504_032915/run.log, here's a failing section.
+
+── 2026-05-04 03:35:38 ── STEP 38 ──────────────────────────────────────────────
+Remote_Version: $ ssh -i /c/Users/gary/.ssh/gmb-amd-ssh-key -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -o ServerAliveInterval=30 -o ServerAliveCountMax=4 -o BatchMode=yes root@129.212.177.29 mkdir -p ~/rocblas_tests  # Create results folder for rocBLAS test artifacts
+Local_Version:  $ mkdir -p ~/rocblas_tests  # Create results folder for rocBLAS test artifacts
+[Phase complete] rocBLAS build — FAIL (32s, 2 failed command(s))
+
+
+
+
+In /Project58_rocm-runtime-repo-rvs-rocblas_20260430/outputs/20260504_032915/run.log, here's a failing section.
+
++=====================================================================+
+|                 ROCm Validation Suite (RVS) Summary                 |
++=====================================================================+
+|                           System Overview                           |
++---------------------------------------------------------------------+
+^M| Operating System                 | Ubuntu 24.04.4 LTS               |
+^M| RVS version                      | 1.3.0                            |
+^M| ROCm version                     | N/A                              |
+^M| amdgpu version                   | 6.16.13                          |
+^M| GPUs                             | 1                                |
++---------------------------------------------------------------------+
+^M| GPU Name - GPU ID                | AMD Instinct MI300X VF - 21947   |
+^M| ID - Node ID - BDF               | 0 - 1 - 0000:83:00.0             |
++=====================================================================+
+| Action Name                      | Module         | Result          |
++=====================================================================+
+| RVS-GPUP-TC1                     | GPUP           | PASS            |
+| RVS-GPUP-TC2                     | GPUP           | PASS            |
+| RVS-GPUP-TC3                     | GPUP           | PASS            |
+| RVS-GPUP-TC4                     | GPUP           | PASS            |
+| RVS-GPUP-TC5                     | GPUP           | PASS            |
+| RVS-GPUP-TC6                     | GPUP           | PASS            |
++---------------------------------------------------------------------+
+[PASS]  validation 4/4 (1s)
+
+[INFO]  Validation summary written to: /c/users/gary/documents/Tmp_20260504/outputs/20260504_032915/validation.txt
+[Phase complete] Post-install validation — FAIL (5s, 2 failed command(s))
+
+
+
+=====================================================================================================
+Gary:
+In this run, validation.txt lists two of four tests failing. Did these actually fail? If so, why? Also, fix it if you can.
+
+$ cat validation.txt
+================================================================
+ Post-install Validation Results
+ Captured: 2026-05-04 08:35:39 UTC
+ Host    : ubuntu-gpu-mi300x1-192gb-devcloud-atl1 (129.212.177.29)
+================================================================
+
+[1/4] rocminfo gfx agent enumeration ........................ PASS (exit 0, 1s)
+    Name:                    gfx942
+
+[2/4] hipconfig --full ...................................... FAIL (exit 127, 1s)
+  (no output captured)
+
+[3/4] rocblas-bench 1024x1024 SGEMM ......................... FAIL (exit 127, 1s)
+  (no output captured)
+
+[4/4] RVS gpup_single.conf .................................. PASS (exit 0, 1s)
+| RVS version                      | 1.3.0                            |
+  | RVS-GPUP-TC1                     | GPUP           | PASS            |
+  | RVS-GPUP-TC2                     | GPUP           | PASS            |
+  | RVS-GPUP-TC3                     | GPUP           | PASS            |
+  | RVS-GPUP-TC4                     | GPUP           | PASS            |
+  | RVS-GPUP-TC5                     | GPUP           | PASS            |
+  | RVS-GPUP-TC6                     | GPUP           | PASS            |
+
+----------------------------------------------------------------
+  Overall: FAIL (2/4 checks passed, 5s total)
+----------------------------------------------------------------
+
+gary@garysdellr16 MINGW64 /z/SoftwareDev/AIandM
+
+
+
+=====================================================================================================
+Gary: 
+In this run, rocblas-bench.txt has one line. What did it fail. If possible, fix it.
+
+
+$ cat rocblas-bench.txt
+bash: line 1: /root/rocBLAS/build/release/clients/staging/rocblas-bench: No such file or directory
+
+gary@garysdellr16 MINGW64 /z/SoftwareDev/AIandML/Projects/Project58_rocm-runtime-repo-rvs-rocblas_20260430/outputs/20260504_032915
+$
+
+
+
+=====================================================================================================
+Gary:
+For a local run, at the end of the program print out how to get the files from the AMD Developer Cloud Ubuntu VM
+to a local Windows laptop by printing something like the following:
+
+
+To get the outputs directory to a Windows system, from the target directory on the Windows system, execute the following:
+
+scp -r -i /c/Users/gary/.ssh/gmb-amd-ssh-key root@134.199.193.33:/root/outputs/20260503_215824 .
+
+
+=====================================================================================================
+Gary:
+1)
+In the commands_executed.sh file, line 11 has the literal text of "$REMOTE_HOST".
+# These commands were executed on $REMOTE_HOST via SSH. Do not run locally.
+
+2)
+In the commands_executed.sh file, why is line 14 "true"?
+
+$ cat -n commands_executed.sh
+     1  #!/usr/bin/env bash
+     2  # ========================================
+     3  # Command Execution Log
+     4  # Run Directory : /c/users/gary/documents/Tmp_20260504/outputs/20260504_032915
+     5  # Started       : 2026-05-04 08:29:15 UTC
+     6  # Script        : rocm-runtime-repo-rvs-rocblas_20260504_0327_VersionAndRepoFixes.sh
+     7  # Mode          : remote
+     8  # Hostname      : ubuntu-gpu-mi300x1-192gb-devcloud-atl1
+     9  # Remote Host   : root@129.212.177.29
+    10  # ========================================
+    11  # These commands were executed on $REMOTE_HOST via SSH. Do not run locally.
+    12
+    13  # 2026-05-04 03:29:22 [RUN]
+    14  true
+    15
+    16  # 2026-05-04 03:29:27 [RUN]
+
+
+
+=====================================================================================================
+=====================================================================================================
+=====================================================================================================
+Look up Claude.md files.
+For Claude.md, check Coinme as it is a job posting.
+
+
+5/4/2026 3:37am
+
+Latest run. Why do I have 6 failed cmds total:
+
+Run Timing:
+    Start             : 2026-05-04 03:29:15
+    Completed         : 2026-05-04 03:36:03
+    Duration          : 0h 6m 48s
+    Failed cmds total : 6
+
+[INFO]  Summary written to: /c/users/gary/documents/Tmp_20260504/outputs/20260504_032915/summary.txt
+[INFO]  Latest-run copy: /c/users/gary/documents/Tmp_20260504/outputs/latest
+
+gary@garysdellr16 MINGW64 /c/users/gary/documents/Tmp_20260504
+$
+
+
+

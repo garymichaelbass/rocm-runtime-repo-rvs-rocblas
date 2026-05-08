@@ -1,0 +1,230 @@
+Color code the output like the format in setup_rocm_full_45_20260427.sh.
+
+
+Here are my latest comments. Please respond to the questions before coding.
+=========================================================================================================
+Gary:
+For journalctl to an output file, is there a way to get the results from the current session, the previous session, and the session before that (ie, three sessions in case two reboots are done) instead of the entire output of journalctl?
+
+=========================================================================================================
+Gary:
+When printing out commands to run log, print two forms of the command, one with "Remove_Version: " appended to the entire command, and a second with "Local_Version:  " (notice the two spaces after :) which strips the "ssh -i /c/Users/gary/.ssh/gmb-amd-ssh-key -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -o BatchMode=yes root@165.245.135.71 ".  Here are two examples.  Keep the output to the file commands_executed.sh the same.
+
+Remote_Version: $ ssh -i /c/Users/gary/.ssh/gmb-amd-ssh-key -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -o BatchMode=yes root@165.245.135.71 sudo DEBIAN_FRONTEND=noninteractive apt-get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" -y upgrade  # Upgrades packages; keep locally modified config files (equivalent to choosing option 2 at sshd_config prompt) 
+Local_Version:  $ sudo DEBIAN_FRONTEND=noninteractive apt-get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" -y upgrade  # Upgrades packages; keep locally modified config files (equivalent to choosing option 2 at sshd_config prompt)
+
+
+Remote_Version: $ ssh -i /c/Users/gary/.ssh/gmb-amd-ssh-key -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -o BatchMode=yes root@165.245.135.71 sudo apt-get update  # Update the list of available packages (does not install pkgs) 
+Local_Version:  $ sudo apt-get update  # Update the list of available packages (does not install pkgs) 
+
+
+=================================================================================================
+Gary:
+In Step 5, put a blank line after this section (giving a blank line before the Hostname line):
+  Connection Details:
+    BASH:    ssh -i /c/Users/gary/.ssh/gmb-amd-ssh-key root@165.245.135.71
+    Windows: ssh -i C:\Users\gary\.ssh\gmb-amd-ssh-key root@165.245.135.71
+
+
+── 2026-05-02 14:40:23 ── STEP 05 ──────────────────────────────────────────────
+$ ssh -i /c/Users/gary/.ssh/gmb-amd-ssh-key -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -o BatchMode=yes root@165.245.135.71 true 
+Warning: Permanently added '165.245.135.71' (ED25519) to the list of known hosts.
+Connection OK.
+
+===== Detect remote Ubuntu codename =====
+  Codename       : noble
+  Version label  : 24.04 LTS (noble)
+  AMDGPU package : https://repo.radeon.com/amdgpu-install/7.2.1/ubuntu/noble/amdgpu-install_7.2.1.70201-1_all.deb
+
+===== Connection Details (Start) =====
+
+  Connection Details:
+    BASH:    ssh -i /c/Users/gary/.ssh/gmb-amd-ssh-key root@165.245.135.71
+    Windows: ssh -i C:\Users\gary\.ssh\gmb-amd-ssh-key root@165.245.135.71
+  Hostname       : ubuntu-gpu-mi300x1-192gb-devcloud-atl1
+  Remote Host IP : 165.245.135.71
+  Remote User    : root
+  Ubuntu Version : 24.04 LTS (noble)
+  ROCm Version   : 7.2.1
+  AMDGPU URL     : https://repo.radeon.com/amdgpu-install/7.2.1/ubuntu/noble/amdgpu-install_7.2.1.70201-1_all.deb
+  SSH Key        : /c/Users/gary/.ssh/gmb-amd-ssh-key
+  Output Dir     : ./outputs/20260502_144014
+
+
+
+=========================================================================================================
+Gary:
+What are the pros and cons of copying the outputs directory outputs/20260502_144014 to a second directory
+called outputs/latest? It would take more space but would track the latest run?
+
+=========================================================================================================
+Gary:
+On the initial as for the IP address, leave a default as blank; however, when the user specifies the IP address
+(165.245.135.71), save it off and on the next run have 165.245.135.71 as the default IP address.
+
+=========================================================================================================
+Gary:
+Make the script idempotent. 
+Here is my idea: 
+Save the status somehow locally that if the program is run a second time, the following functions do not get rerun.
+Do you agree?
+
+run_phase "ROCm runtime install"          install_rocm_runtime
+run_phase "ROCm environment config"       configure_rocm_environment
+run_phase "RVS install"                   install_rocm_validation_suite
+run_phase "rocBLAS build"                 compile_rocm_benchmark_code
+run_phase "Post-install validation"       validate_installation
+
+
+=========================================================================================================
+Gary: Yes implement this.
+1. **Fix the run_command display.** The argv-array eval has no value over just `echo "\$ $cmd"`. The pretty-printing isn't worth the failure mode it introduces. One-line change.
+
+=========================================================================================================
+Gary: Yes implement this.
+2. **Drop the validation-phase LD_LIBRARY_PATH.** The bench already finds the right library through the loader config you've set up. Remove the export, fix the comment, and the spurious "incompatible rocblas" warning disappears.
+
+=========================================================================================================
+Gary: I am not sure on this one. please explain it.
+3. **Quiet debconf.** Set `DEBIAN_FRONTEND=noninteractive` once at the top of every remote shell, not just on upgrade.
+
+=========================================================================================================
+Gary: How long would it take to run the full burn in? Is it seconds or minutes. Give me a markdown box with the 
+commands that I can run to see how long it would take.
+4. **Make heavy validation opt-in instead of manual-only.** Right now `MI300X_single.conf` is documented in the summary but never run. A `FULL_VALIDATION=true` env flag that runs `peqt`, `gst`, or the full MI300X conf file when set would make this a one-flag-flip away from a real burn-in.
+
+=========================================================================================================
+Gary: Let's skip this for now.
+5. **Add a dmesg sanity check** as a sixth validation step. Grep for `amdgpu.*error`, RAS uncorrectable counters, GPU resets, etc., and fail validation if any appear. Your current run is clean (the only amdgpu lines in dmesg are init messages and the expected SR-IOV PSP `INVOKE_CMD(0x3)` failure that's normal on a VF guest), but a future bad GPU would slip past today's checks.
+
+=========================================================================================================
+Gary: For this run, what would the validation.txt file look like? How is it created? Is it a grep of run.log?
+6. **Capture validation output into its own file** (`validation.txt` in the output dir). It's currently only in `run.log`, which is 13k lines — finding the SGEMM result requires `grep`. A small dedicated file makes pass/fail auditable at a glance.
+
+=========================================================================================================
+Gary: Not a bad idea. Yes, please implement this.
+7. **Split SYSINFO_COMMANDS into pre/post arrays** so the start snapshot doesn't have five `[exit: 127]` lines for tools you know aren't installed yet.
+
+=========================================================================================================
+Gary: Yes implement this.
+8. **Verify the amdgpu-install .deb checksum** before installing. Two extra lines, real defense against repo issues.
+
+=========================================================================================================
+Gary: Yes implement this.
+9. **Defensively `apt-get install -y numactl pciutils`** before the start snapshot — they happen to be present on this image but aren't guaranteed on every Ubuntu cloud image, and missing them would corrupt the start snapshot silently.
+
+=========================================================================================================
+Gary: Let's skip this for now.
+10. **Hash-keyed state files** so changing `ROCM_VERSION` or the rocBLAS tag invalidates the SKIP cache automatically.
+
+=========================================================================================================
+Gary: Let's skip this for now.
+11. **Consider merging the two reboots.** Currently you reboot after `apt upgrade`, install ROCm + amdgpu-dkms, then reboot again. You could potentially do `apt upgrade && install amdgpu-install + amdgpu-dkms && reboot once`, which loads the new kernel with the dkms-built module available on first boot. Saves ~30 s, but riskier to debug if something fails — only worth it if you run this often.
+
+=========================================================================================================
+Gary: I've been thinking about this hardcoded path. How can this value be set in a local config file so the next
+user can update the config file with their particular value? 
+12. **Hardcoded SSH key path is Windows-specific** (`/c/Users/gary/.ssh/...`). It already accepts env-var override via `SSH_KEY`, but the default could be `${SSH_KEY:-$HOME/.ssh/id_ed25519}` and the Windows path documented as one option. Makes the script easier for someone else to pick up.
+
+=========================================================================================================
+Gary: What are your thoughts on addition the INSTALLATION STEPS to the header of the overall program (TmpAddingCommands_rocm-runtime-repo-rvs-rocblas_....sh).
+#!/usr/bin/env bash
+#
+# rocm-runtime-repo-rvs-rocblas_20260502_1751_OutputsLogging.sh
+#
+# DESCRIPTION:
+#   Controller script that uses SSH to install the ROCm runtime, install RVS,
+#   build rocBLAS clients, and run end-to-end validation on a remote Ubuntu
+#   24.04 (noble) or 22.04 (jammy) host. All output is captured into
+#   outputs/YYYYMMDD_HHMMSS/.
+#
+# FEATURES:
+#   - SSH-Agent based key management
+#   - Idempotent execution: completed steps are skipped on re-run
+#   - All apt operations use apt-get (scripting-stable interface)
+#   - Per-run output directory under outputs/YYYYMMDD_HHMMSS/
+#   - Auto-detects Ubuntu codename (noble/jammy) and GPU arch (gfx9xx) at runtime
+#   - Persists PATH/LD_LIBRARY_PATH via /etc/profile.d and /etc/ld.so.conf.d
+#   - Post-install validation: rocminfo, hipconfig, rocblas-bench SGEMM, RVS gpup
+#     A failure in validation marks the overall run as FAIL.
+#
+# OUTPUT DIRECTORY LAYOUT (./outputs/<TIMESTAMP>/):
+#   run.log                   Full transcript of the script (stdout + stderr).
+#   commands_executed.sh      Annotated record of every remote command that
+#                             was executed via SSH on $REMOTE_HOST.
+#                             *** DO NOT RUN LOCALLY ***
+#   system_info_start.txt     System info captured BEFORE installation begins.
+#   system_info_end.txt       System info captured AFTER installation completes.
+#                             Each entry includes the command's exit code.
+#   env_variables.txt         Filtered remote environment variables (no creds).
+#   <SCRIPT_NAME>             Verbatim copy of this script as it was run.
+#   journalctl.txt            Output of `journalctl` on the remote.
+#   dmesg.txt                 Output of `dmesg -T` on the remote.
+#   summary.txt               Human-readable run summary.
+#
+# USAGE:
+#   bash rocm-runtime-repo-rvs-rocblas_20260502_1751_OutputsLogging.sh
+#
+# REQUIREMENTS:
+#   - SSH client installed
+#   - Valid SSH private key (default path below)
+#   - Network access to the target Ubuntu 24.04 system
+#
+# ENVIRONMENT VARIABLES:
+#   SSH_USER        Remote SSH user (default: root)
+#   SSH_KEY         Path to SSH private key
+#   REMOTE_IP       Remote system IP address (prompted if not set)
+#   SKIP_COMPLETED  Skip already-completed steps (default: true)
+#                     Set to "false" to force re-run of all phases
+#
+
+# FOUR INSTALLATION STEPS
+
+#  STEP 1: Install ROCm Runtime Tools
+#  - sudo apt update
+#  - sudo apt upgrade -y
+#  - sudo reboot
+#  - ssh -i C:\Users\gary\.ssh\gmb-amd-ssh-key root@165.245.141.136
+#  - wget -O amdgpu-install_7.2.1.70201-1_all.deb https://repo.radeon.com/amdgpu-install/7.2.1/ubuntu/noble/amdgpu-install_7.2.1.70201-1_all.deb
+#  - sudo apt install -y ./amdgpu-install_7.2.1.70201-1_all.deb
+#  - sudo amdgpu-install -y --usecase=rocm,rocmdev,hiplibsdk,mlsdk,opencl,graphics --no-dkms
+#  - sudo apt install -y amdgpu-dkms
+#  - sudo apt install -y rdma-core ibverbs-providers libibverbs1
+#  - sudo apt install -y linux-modules-extra-$(uname -r)
+#  - sudo depmod -a
+#  - sudo apt install -y rocm-libs
+#  - sudo reboot
+#  - ssh -i C:\Users\gary\.ssh\gmb-amd-ssh-key root@165.245.141.136
+
+#  STEP 2: Add ROCm Repository
+#  - sudo usermod -a -G render,video $LOGNAME
+#  - wget -qO - https://repo.radeon.com/rocm/rocm.gpg.key | sudo gpg --dearmor -o /usr/share/keyrings/rocm.gpg
+#  - echo "deb [arch=amd64 signed-by=/usr/share/keyrings/rocm.gpg] https://repo.radeon.com/rocm/apt/debian/ jammy main" | sudo tee /etc/apt/sources.list.d/rocm.list
+#  - sudo apt update
+#  - sudo apt install -y rocm-dev rocm-libs rocm-smi
+
+#  STEP 3: Install  ROCm Validation Suite
+#  - wget -O amdgpu-install_7.2.1.70201-1_all.deb https://repo.radeon.com/amdgpu-install/7.2.1/ubuntu/noble/amdgpu-install_7.2.1.70201-1_all.deb
+#  - sudo apt install -y ./amdgpu-install_7.2.1.70201-1_all.deb  # Install AMD GPU Installer
+#  - sudo apt install -y libpci3 libpci-dev libyaml-cpp-dev amd-smi-lib rocblas
+#  - sudo apt install -y rocm-validation-suite
+#  - export PATH=/opt/rocm/bin:$PATH
+
+#  STEP 4: Compile ROCm Benchmark Code (rocblas-bench)
+#  - sudo apt update
+#  - sudo apt install -y gfortran
+#  - sudo apt install -y libgtest-dev
+#  - sudo apt remove cmake cmake-data -y
+#  - wget -O - https://apt.kitware.com/keys/kitware-archive-latest.asc | sudo apt-key add -
+#  - echo 'deb https://apt.kitware.com/ubuntu/ jammy main' | sudo tee /etc/apt/sources.list.d/kitware.list
+#  - sudo apt update
+#  - sudo apt install -y cmake -y
+#  - sudo apt install -y git python3-dev
+#  - git clone https://github.com/ROCm/rocBLAS.git
+#  - cd rocBLAS
+#  - git checkout rocm-7.2.1
+#  - ./install.sh --clients-only -a gfx942        # Takes five minutes
+#  - export PATH=$PATH:~/rocBLAS/build/release/clients/staging
+#  - export LD_LIBRARY_PATH=~/rocBLAS/build/release/rocblas/library:~/rocBLAS/build/release:/opt/rocm/lib:$LD_LIBRARY_PATH
+#  - mkdir -p ~/rocblas_tests
+

@@ -1,0 +1,372 @@
+Color code the output like the format in setup_rocm_full_45_20260427.sh.
+
+Gary: Let's not do anything at this time on this. I will let you know.
+## 10. Full burn-in time — and commands to measure it yourself
+
+I don't want to give you a made-up number — RVS suite duration depends on the config file's `duration` and `ramp_interval` settings, which AMD has changed across ROCm releases. For ROCm 7.2.1 on MI300X, my expectation is **roughly 10–30 minutes** for `MI300X_single.conf` (single-GPU mix of gpup, peqt, gst, iet, pebb, mem), with `gst` (GPU stress) being the dominant chunk at ~5–15 min. `iet` (power) adds ~3–5 min. The lighter ones are seconds each.
+
+Best to measure on your actual box. Run these on the remote:
+
+```bash
+# Inspect the config to see what tests it runs and their durations
+cat /opt/rocm/share/rocm-validation-suite/conf/MI300X_single.conf
+
+# Time the full single-GPU MI300X suite
+time sudo /opt/rocm/bin/rvs -c /opt/rocm/share/rocm-validation-suite/conf/MI300X_single.conf
+
+# Or time individual heavy tests in isolation:
+time sudo /opt/rocm/bin/rvs -c /opt/rocm/share/rocm-validation-suite/conf/gst_single.conf   # GPU stress
+time sudo /opt/rocm/bin/rvs -c /opt/rocm/share/rocm-validation-suite/conf/iet_single.conf   # Input EDPp
+time sudo /opt/rocm/bin/rvs -c /opt/rocm/share/rocm-validation-suite/conf/peqt_single.conf  # PCIe QoS
+time sudo /opt/rocm/bin/rvs -c /opt/rocm/share/rocm-validation-suite/conf/pebb_single.conf  # PCIe BW
+time sudo /opt/rocm/bin/rvs -c /opt/rocm/share/rocm-validation-suite/conf/mem_single.conf   # VRAM
+```
+
+Once you've measured, I'll wire `FULL_VALIDATION=true` into the script with a sensible default timeout.
+
+=============================================================================================================================I'll answer your questions in order, then list the "yes implement this" items so we have a clear scope before I touch any code.
+
+
+=============================================================================================================================I'll answer your questions in order, then list the "yes implement this" 
+Gary: Agreed. Please update.
+## 1. journalctl — current + previous + previous-previous boot
+
+Yes, very doable. `systemd-journald` indexes by boot, so you can grab specific boots with `-b <offset>`:
+
+- `-b 0` = current boot
+- `-b -1` = previous boot
+- `-b -2` = two boots ago
+
+The script does two reboots, so by the time `collect_journalctl` runs, `-b 0` is the post-2nd-reboot session, `-b -1` is between the reboots, and `-b -2` is pre-install. The cleanest approach is three separate sections in one file:
+
+```bash
+{
+  echo "===== boot 0 (current) ====="
+  journalctl -b 0 --no-pager
+  echo "===== boot -1 ====="
+  journalctl -b -1 --no-pager
+  echo "===== boot -2 ====="
+  journalctl -b -2 --no-pager
+} > journalctl.txt
+```
+
+If a boot doesn't exist (e.g., the cloud image is fresh and there's no `-2`), journalctl prints a one-line "Failed to look up boot" and moves on — non-fatal.
+
+=============================================================================================================================I'll answer your questions in order, then list the "yes implement this" 
+Gary: Agreed. Please update. No need to answer but confirming that the comment at the end of the command is preserved.
+## 2. Two-form command logging — Remote_Version + Local_Version
+
+Got it. To be precise about the rule: strip the prefix `ssh -i <SSH_KEY> -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -o BatchMode=yes <REMOTE_HOST> ` (the trailing space is part of the strip) so what remains is what you'd run on the box itself. Two spaces after `Local_Version:` to align with `Remote_Version:`. `commands_executed.sh` stays untouched (still just the local form, since that's what makes it useful for hand-replay on the remote).
+
+=============================================================================================================================I'll answer your questions in order, then list the "yes implement this" 
+Gary: Agreed. Please update.
+## 3. Blank line in Connection Details
+
+Trivial — one `echo ""` in `display_connection_details()` between the BASH/Windows block and the Hostname line.
+
+=============================================================================================================================I'll answer your questions in order, then list the "yes implement this" 
+Gary: Let's do the "Copy" and not the "Symlink".
+## 4. Pros/cons of `outputs/latest` as a copy vs. symlink
+
+The script already creates `outputs/latest` as a **symlink** (line 98: `ln -sfn "$TIMESTAMP" "${OUTPUT_BASE_DIR}/latest"`). So the real question is symlink vs. copy.
+
+**Symlink (current):**
+- Free in disk and time
+- Always points at the genuine artifact
+- Editing through `outputs/latest/run.log` edits the real run — usually what you want
+- Fails on Windows filesystems without Developer Mode or admin perms (your `2>/dev/null || true` already handles that)
+
+**Copy:**
+- Costs roughly 1.5–2 MB per run (run.log dominates) and adds ~0.5–1 s
+- Works on any filesystem
+- Snapshot survives if the timestamped dir gets deleted
+- Drifts the moment you edit one side
+
+My take: keep the symlink. If Windows-without-symlink is the worry, change the fallback from "do nothing" to `cp -r` so you get the copy only when symlinking fails. Best of both, no waste in the common case.
+
+=============================================================================================================================I'll answer your questions in order, then list the "yes implement this" 
+Gary: Agreed. Please update.
+## 5. Persistent default IP
+
+Save the last-used IP to a small file alongside the script, read it as the default on next prompt:
+
+```
+IP_CACHE_FILE="${HOME}/.rocm-install-state/last_ip"
+default_ip=$(cat "$IP_CACHE_FILE" 2>/dev/null || echo "")
+read -r -p "Enter the IP address [${default_ip}]: " REMOTE_IP
+REMOTE_IP="${REMOTE_IP:-$default_ip}"
+[[ -n "$REMOTE_IP" ]] && echo "$REMOTE_IP" > "$IP_CACHE_FILE"
+```
+
+Reuses `$STATE_DIR` so it's all in one place.
+
+=============================================================================================================================I'll answer your questions in order, then list the "yes implement this" 
+Gary: Agreed. Keep it like it is.
+## 6. Idempotency — agree, and it's mostly there already
+
+You're right, and the machinery already exists. Look at `mark_step_complete`/`is_step_complete`/`skip_if_complete` (lines 130–148) plus the touched files in `~/.rocm-install-state/`. Today, four of the five phases call `skip_if_complete` at the top:
+
+- `install_rocm_runtime` ✓
+- `configure_rocm_environment` ✓
+- `install_rocm_validation_suite` ✓
+- `compile_rocm_benchmark_code` ✓
+- `validate_installation` — deliberately not skipped (it's the pass/fail signal; you want it to re-run every time)
+
+That last exception is actually the correct design. Validation should run on every invocation — its whole job is to confirm the install still works. Skipping it would make a re-run say "PASS" without proving anything.
+
+So the `run_phase` calls don't need changes; they already are idempotent. What we **could** add is a small banner that reports which phases were skipped vs. ran ("[skipped: rocm_runtime, rocm_environment]") so the second run is obvious in the log. Easy addition.
+
+=============================================================================================================================I'll answer your questions in order, then list the "yes implement this" 
+Gary: Agreed. Please update.
+## 7. + 8. Fix run_command display & drop validation LD_LIBRARY_PATH
+
+Both confirmed for implementation.
+
+=============================================================================================================================I'll answer your questions in order, then list the "yes implement this" 
+Gary: Agreed. Please update.
+## 9. `DEBIAN_FRONTEND=noninteractive` — what's going on
+
+When `apt-get install` runs, `dpkg` may want to ask the user a question (e.g., "the package maintainer's config file changed, keep yours or theirs?"). To do that it tries to start a frontend in this order: **Dialog** (TUI), then **Readline** (line-editor prompt), then **Noninteractive** (assume defaults).
+
+Over SSH with no TTY allocated (your `ssh ... 'cmd'` invocations), Dialog and Readline can't initialize, so each apt-get invocation prints these three lines before falling through:
+
+```
+debconf: unable to initialize frontend: Dialog
+debconf: unable to initialize frontend: Readline
+dpkg-preconfigure: unable to re-open stdin:
+```
+
+Setting `DEBIAN_FRONTEND=noninteractive` tells debconf to skip Dialog and Readline entirely and go straight to the noninteractive frontend. The result: silence, plus you get apt's default answer for any maintainer prompts.
+
+You're already doing this for the `apt-get -y upgrade` command, but every other `apt-get install` in the script also goes over SSH and also produces those three lines. Search `run.log` for `debconf:` and you'll see it ~25 times. Setting the env var on every apt-touching SSH call eliminates them.
+
+Cheapest approach is a tiny wrapper:
+
+```bash
+ssh_apt() {
+    ssh "${SSH_OPTS[@]}" -o BatchMode=yes "$REMOTE_HOST" \
+        "sudo DEBIAN_FRONTEND=noninteractive $*"
+}
+```
+
+Then `ssh_apt apt-get install -y rocm-libs  # comment` instead of the full ssh-string blob each time. Bonus: shorter lines.
+
+=============================================================================================================================I'll answer your questions in order, then list the "yes implement this" 
+Gary: Let's not do anything at this time on this. I will let you know.
+## 10. Full burn-in time — and commands to measure it yourself
+
+I don't want to give you a made-up number — RVS suite duration depends on the config file's `duration` and `ramp_interval` settings, which AMD has changed across ROCm releases. For ROCm 7.2.1 on MI300X, my expectation is **roughly 10–30 minutes** for `MI300X_single.conf` (single-GPU mix of gpup, peqt, gst, iet, pebb, mem), with `gst` (GPU stress) being the dominant chunk at ~5–15 min. `iet` (power) adds ~3–5 min. The lighter ones are seconds each.
+
+Best to measure on your actual box. Run these on the remote:
+
+```bash
+# Inspect the config to see what tests it runs and their durations
+cat /opt/rocm/share/rocm-validation-suite/conf/MI300X_single.conf
+
+# Time the full single-GPU MI300X suite
+time sudo /opt/rocm/bin/rvs -c /opt/rocm/share/rocm-validation-suite/conf/MI300X_single.conf
+
+# Or time individual heavy tests in isolation:
+time sudo /opt/rocm/bin/rvs -c /opt/rocm/share/rocm-validation-suite/conf/gst_single.conf   # GPU stress
+time sudo /opt/rocm/bin/rvs -c /opt/rocm/share/rocm-validation-suite/conf/iet_single.conf   # Input EDPp
+time sudo /opt/rocm/bin/rvs -c /opt/rocm/share/rocm-validation-suite/conf/peqt_single.conf  # PCIe QoS
+time sudo /opt/rocm/bin/rvs -c /opt/rocm/share/rocm-validation-suite/conf/pebb_single.conf  # PCIe BW
+time sudo /opt/rocm/bin/rvs -c /opt/rocm/share/rocm-validation-suite/conf/mem_single.conf   # VRAM
+```
+
+Once you've measured, I'll wire `FULL_VALIDATION=true` into the script with a sensible default timeout.
+
+=============================================================================================================================I'll answer your questions in order, then list the "yes implement this" 
+Gary: Agreed to do nothing at this time.
+## 11. dmesg check — skipping. Noted.
+
+=============================================================================================================================I'll answer your questions in order, then list the "yes implement this" 
+Gary: Sounds good. Let's do the update.
+## 12. `validation.txt` — what it would look like and how it's built
+
+Not a grep of run.log — that's fragile (formatting changes break it). Build it inline as the validation phase runs, by tee'ing each command's output into a new file. For your run today, it would look something like this:
+
+```
+================================================================
+ Post-install Validation Results
+ Captured: 2026-05-02 19:51:31 UTC
+ Host    : ubuntu-gpu-mi300x1-192gb-devcloud-atl1
+================================================================
+
+[1/4] rocminfo gfx agent enumeration .............. PASS (exit 0, 0.4s)
+  Name:                    gfx942
+
+[2/4] hipconfig --full ............................. PASS (exit 0, 0.6s)
+  HIP version: 7.2.53211-e1a6bc5663
+  HIP_PATH:    /opt/rocm-7.2.1
+  HIP_COMPILER: clang
+  HIP_PLATFORM: amd
+  (full output truncated here; see run.log for complete dump)
+
+[3/4] rocblas-bench 1024x1024 SGEMM ................ PASS (exit 0, 5.8s)
+  Device: AMD Instinct MI300X VF gfx942:sramecc+:xnack-
+  rocBLAS version: 5.2.0.dabb6df2b9
+  Result: 76928 GFLOPS, 27.9155 us
+  transA,transB,M,N,K,alpha,lda,beta,ldb,ldc,cold_iters,hot_iters,rocblas-Gflops,us
+  N,N,1024,1024,1024,1,1024,0,1024,1024,2,10,76928,27.9155
+
+[4/4] RVS gpup_single.conf ......................... PASS (exit 0, 2.1s)
+  RVS version: 1.3.0
+  RVS-GPUP-TC1: PASS
+  RVS-GPUP-TC2: PASS
+  RVS-GPUP-TC3: PASS
+  RVS-GPUP-TC4: PASS
+  RVS-GPUP-TC5: PASS
+  RVS-GPUP-TC6: PASS
+
+----------------------------------------------------------------
+  Overall: PASS (4/4 checks passed, 9.0s total)
+----------------------------------------------------------------
+```
+
+Mechanism: each validation command runs through a small helper (`run_validation_check`) that captures stdout/stderr to a temp file, records exit code and elapsed time, writes a one-line PASS/FAIL plus the relevant excerpt to `validation.txt`, and folds the same data into the existing `run_command` flow so `run.log` and the phase counter still see it. No grep of run.log involved.
+
+=============================================================================================================================I'll answer your questions in order, then list the "yes implement this" 
+Gary: Agreed. Let's do the updates.
+## 13. + 14. + 15. Split SYSINFO_COMMANDS, .deb checksum, defensive numactl/pciutils
+
+All confirmed.
+
+For the **checksum**: AMD doesn't publish a separate `.sha256` file at `repo.radeon.com`, but the package itself is signed by their repo key. The pragmatic options:
+
+- Compute the sha256 on download and hard-code the expected hash per ROCm version in the script (small constant table). Highest assurance, requires updating per release.
+- Verify via the `dpkg-sig` / repo signing key. More work, cleaner.
+- Minimum viable: re-download fresh on every run + verify the file size and that `dpkg-deb -I` parses it cleanly before `apt-get install`. Catches truncation and proxies that returned an HTML error page.
+
+My recommendation: the hard-coded-hash approach. I'll add a `EXPECTED_AMDGPU_DEB_SHA256` constant near `ROCM_VERSION` and compare via `sha256sum -c`. Easy to update when bumping ROCm.
+
+For **defensive installs**: add a small `ensure_packages` step that runs *before* the start snapshot, installing `numactl pciutils` (and arguably `lsb-release` and `pci.ids`). One apt-get call, runs in seconds.
+
+=============================================================================================================================I'll answer your questions in order, then list the "yes implement this" 
+Gary: Agreed to do nothing at this time.
+## 16. + 17. Hash-keyed state, merging reboots — skipping. Noted.
+
+=============================================================================================================================I'll answer your questions in order, then list the "yes implement this" 
+Gary: Agreed. Update the code and implement with my info (ie, /c/Users/gary/.ssh/gmb-amd-ssh-key)
+18. Hardcoded SSH key path — config file pattern
+
+Standard pattern: a sourced shell file with `KEY=VALUE` lines, layered with env vars and final defaults. Three levels of precedence (highest wins):
+
+1. Environment variable (e.g., `SSH_KEY=/path bash script.sh`)
+2. Local config file: `./.rocm-install.conf` (or `${HOME}/.rocm-install.conf`)
+3. Hard-coded default in the script
+
+Concretely, near the top of the script:
+
+```bash
+# ---------- Configuration ----------
+# Layered config: env > ./.rocm-install.conf > defaults
+CONFIG_FILE="${CONFIG_FILE:-./.rocm-install.conf}"
+[[ -f "$CONFIG_FILE" ]] && source "$CONFIG_FILE"
+
+SSH_USER="${SSH_USER:-root}"
+SSH_KEY="${SSH_KEY:-$HOME/.ssh/id_ed25519}"
+# Windows-style path for display only (computed from SSH_KEY)
+SSH_KEY_WIN="${SSH_KEY_WIN:-$(cygpath -w "$SSH_KEY" 2>/dev/null || echo "$SSH_KEY")}"
+```
+
+Then ship a `.rocm-install.conf.example` in the repo:
+
+```bash
+# Copy this file to .rocm-install.conf and edit for your environment.
+# .rocm-install.conf is gitignored so your local paths don't get committed.
+SSH_USER=root
+SSH_KEY="/c/Users/gary/.ssh/gmb-amd-ssh-key"
+SSH_KEY_WIN='C:\Users\gary\.ssh\gmb-amd-ssh-key'
+# REMOTE_IP=192.168.1.100   # optional, otherwise prompted
+```
+
+And add `.rocm-install.conf` to `.gitignore`. The example file is the only thing checked in. New users do `cp .rocm-install.conf.example .rocm-install.conf && $EDITOR .rocm-install.conf` and they're ready.
+
+This pairs naturally with item 5 (persistent default IP): the IP cache lives in `$STATE_DIR` and is separate from the conf file. Or, if you'd rather, it could be a single `.rocm-install.conf` that the script *writes back* to with the last IP — but I'd keep them separate since the conf file is user-edited and the IP cache is machine-managed.
+
+=============================================================================================================================I'll answer your questions in order, then list the "yes implement this" 
+Gary: Rethinking this. Here's my latest revision of the header. I am not sure if it's pretty enough. Feel free to beautify it into a better format if you choose.
+
+#!/usr/bin/env bash
+#
+# rocm-runtime-repo-rvs-rocblas_20260502_1751_OutputsLogging.sh
+#
+# DESCRIPTION:
+#   Controller script that uses SSH to perform the following:
+#       - STEP 1: Install ROCm Runtime Tools
+#       - STEP 2: Add ROCm Repository
+#       - STEP 3: Install  ROCm Validation Suite
+#       - STEP 4: Compile ROCm Benchmark Code (rocblas-bench)
+#       - STEP 5: Run end-to-end Validation
+#	  
+#    All output is captured into outputs/YYYYMMDD_HHMMSS/.
+#
+#
+# FEATURES:
+#   - SSH-Agent based key management
+#   - Idempotent execution: completed steps are skipped on re-run
+#   - All apt operations use apt-get (scripting-stable interface)
+#   - Per-run output directory under outputs/YYYYMMDD_HHMMSS/
+#   - Auto-detects Ubuntu codename (noble/jammy) and GPU arch (gfx9xx) at runtime
+#   - Persists PATH/LD_LIBRARY_PATH via /etc/profile.d and /etc/ld.so.conf.d
+#   - Post-install validation: rocminfo, hipconfig, rocblas-bench SGEMM, RVS gpup
+#     A failure in validation marks the overall run as FAIL.
+#
+# OUTPUT DIRECTORY LAYOUT (./outputs/<TIMESTAMP>/):
+#   run.log                   Full transcript of the script (stdout + stderr).
+#   commands_executed.sh      Annotated record of every remote command that
+#                             was executed via SSH on $REMOTE_HOST.
+#                             *** DO NOT RUN LOCALLY ***
+#   system_info_start.txt     System info captured BEFORE installation begins.
+#   system_info_end.txt       System info captured AFTER installation completes.
+#                             Each entry includes the command's exit code.
+#   env_variables.txt         Filtered remote environment variables (no creds).
+#   <SCRIPT_NAME>             Verbatim copy of this script as it was run.
+#   journalctl.txt            Output of `journalctl` on the remote.
+#   dmesg.txt                 Output of `dmesg -T` on the remote.
+#   summary.txt               Human-readable run summary.
+#
+# USAGE:
+#   bash rocm-runtime-repo-rvs-rocblas_20260502_1751_OutputsLogging.sh
+#
+# REQUIREMENTS:
+#   - SSH client installed
+#   - Valid SSH private key (default path below)
+#   - Network access to the target Ubuntu 24.04 system
+#
+# ENVIRONMENT VARIABLES:
+#   SSH_USER        Remote SSH user (default: root)
+#   SSH_KEY         Path to SSH private key
+#   REMOTE_IP       Remote system IP address (prompted if not set)
+#   SKIP_COMPLETED  Skip already-completed steps (default: true)
+#                     Set to "false" to force re-run of all phases
+#
+
+
+
+
+## 19. INSTALLATION STEPS block in the header
+
+Mixed feelings, leaning **don't put it in the header verbatim**.
+
+The good: it's a useful "what is this script doing at a high level" overview, especially for new readers cross-referencing the AMD docs.
+
+The problem: the version you pasted is **already out of sync** with the actual script. Three mismatches I can see:
+
+- **STEP 2** says "Add ROCm Repository" with a manual `rocm.gpg` write and a `jammy` repo line. The real script doesn't do this anymore — `amdgpu-install` writes a versioned, signed-by repo at `/etc/apt/sources.list.d/rocm.list` automatically (see your own comment at lines 611–616). So STEP 2 is documenting a step that no longer exists.
+- **STEP 3** lists `wget amdgpu-install_...deb` and `apt install ./amdgpu-install_...deb` again, but the actual `install_rocm_validation_suite` doesn't redo those — it relies on the runtime phase having done them.
+- **STEP 4** uses `apt-key add` which the real script replaced with the modern `signed-by=/etc/apt/keyrings/kitware.gpg` pattern.
+
+Documentation that lies is worse than no documentation. Two options:
+
+- **Option A (my preference):** Keep a brief, high-level four-bullet summary in the header ("Phase 1: install ROCm runtime via amdgpu-install. Phase 2: configure environment. Phase 3: install RVS. Phase 4: build rocBLAS clients. Phase 5: validate.") and link to the AMD docs URL for the canonical command list. Reduces drift to near-zero.
+- **Option B:** Keep the full step-by-step list, but move it to a separate `INSTALLATION_STEPS.md` next to the script and add a one-line CI-style check that diffs the documented commands against `commands_executed.sh` from the latest run. Catches drift mechanically. More work to set up.
+
+Either way, the `_phases.tsv` already gives you a phase-by-phase audit trail in each output dir, which arguably serves the same documentation purpose for humans reading a specific run.
+
+---
+
+=============================================================================================================================I'll answer your questions in order, then list the "yes implement this" 
+Gary: See my above comments. Time to do some updates! :-)
+

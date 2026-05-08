@@ -1,0 +1,89 @@
+## Install ROCm Runtime Tools [noble] (Bare Metal Ubuntu Server, not ROCm Server)
+
+sudo apt update  # Update the list of available packages (does not install pkgs)
+
+sudo apt upgrade -y  # Upgrades packages to latest version
+
+sudo reboot  # Reboot server
+
+wget -O amdgpu-install_7.2.1.70201-1_all.deb https://repo.radeon.com/amdgpu-install/7.2.1/ubuntu/noble/amdgpu-install_7.2.1.70201-1_all.deb  # Downloads AMD GPU Installer .deb package (noble_Ubuntu24/jammy_Ubuntu22)
+
+sudo apt install -y ./amdgpu-install_7.2.1.70201-1_all.deb  # Install AMD GPU Installer
+
+sudo amdgpu-install -y --usecase=rocm,rocmdev,hiplibsdk,mlsdk,opencl,graphics --no-dkms # Install ROCm Runtime, HIP Runtime + Compiler (hipcc), rocBLAS, rocBLASLt, rocFFT, rocRAND, rocSOLVER, rocSPARSE, RCCL, MIOpen, rocWMMA, rocPRIM, rocThrust, hipBLASLt, hipBLAS, hipFFT, hipRAND, hipSPARSE, hipSOLVER, hipTensor, OpenCL runtime and graphics stack.
+
+sudo apt install -y amdgpu-dkms  # Install AMD GPU kernel driver module package
+
+sudo apt install -y rdma-core ibverbs-providers libibverbs1  # Install InfiniBand and RDMA userspace libraries required by the amdgpu kernel module
+
+sudo apt install -y linux-modules-extra-$(uname -r)  # Install peer memory symbols kernel modules needed by amdgpu
+
+sudo depmod -a  # Rebuild kernel module dependency map
+
+sudo apt install -y rocm-libs  # Install rocm-core, hsa-rocr, hip-runtime-amd, rocblas, rocfft, rocrand, rocsolver, rocsparse, rccl, hipblas, hipblaslt, hipfft, hiprand, hipsparse, hipsolver, hiptensor
+
+sudo reboot  # Reboot to load the newly installed amdgpu kernel driver
+
+
+## Add ROCm Repository [noble] (Bare Metal Ubuntu Server, ROCm Server)
+
+sudo usermod -a -G render,video $LOGNAME  # Adds current user to groups of render, video
+
+wget -qO - https://repo.radeon.com/rocm/rocm.gpg.key | sudo gpg --dearmor -o /usr/share/keyrings/rocm.gpg  # Download ROCm GPG signing key, enabling trusted downloads
+
+echo "deb [arch=amd64 signed-by=/usr/share/keyrings/rocm.gpg] https://repo.radeon.com/rocm/apt/debian/ noble main" | sudo tee /etc/apt/sources.list.d/rocm.list  # (noble_Ubuntu24/jammy_Ubuntu22) Adds ROCm repository to APT sources (still need to update APT package index then install different packages)
+
+sudo apt update  # Update APT package index and download package LISTS from ROCm repository
+
+sudo apt install -y rocm-dev rocm-libs rocm-smi  # Install rocm-dev (dev toolchain), rocm-libs
+
+
+## Install  ROCm Validation Suite [noble] (Bare Metal Ubuntu Server, ROCm Server)
+
+wget -O amdgpu-install_7.2.1.70201-1_all.deb https://repo.radeon.com/amdgpu-install/7.2.1/ubuntu/noble/amdgpu-install_7.2.1.70201-1_all.deb  # Downloads AMD GPU Installer .deb package (noble_Ubuntu24/jammy_Ubuntu22)
+
+sudo apt install -y ./amdgpu-install_7.2.1.70201-1_all.deb  # Install AMD GPU Installer
+
+sudo apt install -y libpci3 libpci-dev libyaml-cpp-dev amd-smi-lib rocblas  # Install RVS runtime dependencies
+
+sudo apt install -y rocm-validation-suite  # Install the ROCm Validation Suite (RVS)
+
+export PATH=/opt/rocm/bin:$PATH  # Add /opt/rocm/bin to PATH
+
+
+## Compile ROCm Benchmark Code [noble] (rocblas-bench)  (Bare Metal Ubuntu Server, ROCm Server)
+
+sudo apt update  # Update the list of available packages (does not install pkgs)
+
+sudo apt install -y gfortran  # Install Fortran BLAS/LAPACK symbols used by executables
+
+sudo apt install -y libgtest-dev  # Install Google Test (GTest) unit testing framework
+
+sudo apt remove cmake cmake-data -y  # Remove old cmake as it is version 3.22 is outdated to rocBLAS.
+
+wget -O - https://apt.kitware.com/keys/kitware-archive-latest.asc | sudo apt-key add -  # Download Kitware's GPG public key and add it to Ubuntu's trusted keyring.
+
+echo 'deb https://apt.kitware.com/ubuntu/ noble main' | sudo tee /etc/apt/sources.list.d/kitware.list  # Adds the official Kitware APT repository to the system.
+
+sudo apt update  # Update the list of available packages (does not install pkgs)
+
+sudo apt install -y cmake -y  # Verify cmake version.
+
+sudo apt install -y git python3-dev  # Install Python 3 header files and development libraries for compiling C/C++ code.
+
+git clone https://github.com/ROCm/rocBLAS.git  # Clone the official rocBLAS source code repository from GitHub to the local machine.
+
+cd rocBLAS  # Change the current working directory to the newly created rocBLAS project folder.
+
+git checkout rocm-7.2.1  # Switch the repository to the ROCm 7.2.1 branch.
+
+./install.sh --clients-only -a gfx942        # (takes five minutes) Build rocBLAS benchmark and test clients targeting MI300X gfx942.  
+
+export PATH=$PATH:~/rocBLAS/build/release/clients/staging  # Add staging to PATH.
+
+export LD_LIBRARY_PATH="$HOME/rocBLAS/build/release/rocblas/library:$HOME/rocBLAS/build/release:/opt/rocm/lib:$LD_LIBRARY_PATH"   # Add libraries to PATH.
+
+mkdir -p ~/rocblas_tests  # Create a results folder.
+
+
+

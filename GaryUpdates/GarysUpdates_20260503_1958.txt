@@ -1,0 +1,148 @@
+
+=====================================================================================================
+Gary: In local mode, add beep prior to first reboot and prior to second reboot.
+
+
+
+=====================================================================================================
+Gary: Fix the hardcoding of the SSH_KEY and SSH_KEY_WIN with my personal info. Provide a suitable default 
+if a user is using this for the first time.
+
+Lines 340, 341, 653, 656.
+
+SSH_KEY="${_ENV_SSH_KEY:-${SSH_KEY:-/c/Users/gary/.ssh/gmb-amd-ssh-key}}"
+SSH_KEY_WIN="${_ENV_SSH_KEY_WIN:-${SSH_KEY_WIN:-C:\\Users\\gary\\.ssh\\gmb-amd-ssh-key}}"
+SSH_KEY="/c/Users/gary/.ssh/gmb-amd-ssh-key"
+SSH_KEY_WIN='C:\Users\gary\.ssh\gmb-amd-ssh-key'
+
+
+
+
+=====================================================================================================
+How can this be updated without the ROCm version being hardcoded?
+I'd like it put in an external file and also give the user the option of using whatever the "latest" is.
+ROCM_VERSION="7.2.1"
+
+
+=====================================================================================================
+
+root@ubuntu-gpu-mi300x1-192gb-devcloud-atl1:~# hostnamectl
+root@ubuntu-gpu-mi300x1-192gb-devcloud-atl1:~# dmidecode -t system
+root@ubuntu-gpu-mi300x1-192gb-devcloud-atl1:~# lsmem
+
+
+
+
+root@ubuntu-gpu-mi300x1-192gb-devcloud-atl1:~# hostnamectl
+ Static hostname: ubuntu-gpu-mi300x1-192gb-devcloud-atl1
+       Icon name: computer-vm
+         Chassis: vm 🖴
+      Machine ID: d75579a63ae977d0a94f4c9e69f67687
+         Boot ID: 9d993feea459474fbe61cea79f74c0a9
+  Virtualization: kvm
+Operating System: Ubuntu 24.04.4 LTS
+          Kernel: Linux 6.8.0-71-generic
+    Architecture: x86-64
+ Hardware Vendor: DigitalOcean
+  Hardware Model: Droplet
+Firmware Version: 20171212
+   Firmware Date: Tue 2017-12-12
+    Firmware Age: 8y 4month 2w 6d
+
+root@ubuntu-gpu-mi300x1-192gb-devcloud-atl1:~# dmidecode -t system
+# dmidecode 3.5
+Getting SMBIOS data from sysfs.
+SMBIOS 2.8 present.
+
+Handle 0x0100, DMI type 1, 27 bytes
+System Information
+        Manufacturer: DigitalOcean
+        Product Name: Droplet
+        Version: 20171212
+        Serial Number: 568620725
+        UUID: 280b9581-c603-464d-a35c-5f899d54c076
+        Wake-up Type: Power Switch
+        SKU Number: Not Specified
+        Family: DigitalOcean_Droplet
+
+Handle 0x2000, DMI type 32, 11 bytes
+System Boot Information
+        Status: No errors detected
+
+root@ubuntu-gpu-mi300x1-192gb-devcloud-atl1:~# lsmem
+RANGE                                  SIZE  STATE REMOVABLE BLOCK
+0x0000000000000000-0x000000007fffffff    2G online       yes     0
+0x0000000100000000-0x0000003c7fffffff  238G online       yes 2-120
+
+Memory block size:         2G
+Total online memory:     240G
+Total offline memory:      0B
+root@ubuntu-gpu-mi300x1-192gb-devcloud-atl1:~# nproc
+20
+root@ubuntu-gpu-mi300x1-192gb-devcloud-atl1:~# free -h
+               total        used        free      shared  buff/cache   available
+Mem:           235Gi       5.4Gi       228Gi       4.3Mi       4.4Gi       230Gi
+Swap:             0B          0B          0B
+root@ubuntu-gpu-mi300x1-192gb-devcloud-atl1:~#
+
+
+=====================================================================================================
+Gary: Is this a good idea?
+
+**`gpg --dearmor` will fail on re-run.** `gpg --dearmor -o /etc/apt/keyrings/kitware.gpg` errors with "File exists" if the file is already there, which it will be after any successful first run. `SKIP_COMPLETED=true` masks this for the rocBLAS phase, but if anyone sets `SKIP_COMPLETED=false` to force a rebuild they hit it. Add `--yes` (or `rm -f` the target first).
+
+
+=====================================================================================================
+Gary: Is this a good idea?
+**No timeouts on long-running SSH commands.** `ConnectTimeout=10` only governs connection establishment. A wedged `apt-get install` or a tensile build that hangs will block forever. Add `-o ServerAliveInterval=30 -o ServerAliveCountMax=4` to drop dead connections, and consider wrapping the rocBLAS build in `timeout 30m`.
+
+
+=====================================================================================================
+Gary: Is this a good idea?
+The validation passes but doesn't capture the actual SGEMM throughput — your excerpt filter strips the `rocblas-Gflops` data row. Adjusting the awk to keep at least one numeric row would make `validation.txt` useful as a regression baseline across runs.
+
+
+=====================================================================================================
+Gary: What about this observation. Should it be done?
+**Script / Process Improvements**
+- Clean up temporary files (`~/rocBLAS` is quite large).
+
+=====================================================================================================
+Gary: What about this observation. Should it be done?
+**Nice-to-Haves**
+- Save `rocblas-bench` output to a dedicated log.
+
+
+
+=====================================================================================================
+Gary: Is this a good idea?
+Worth adding `lsmod | grep -E '^amdgpu|^amdkfd'` and `ls /dev/kfd /dev/dri/render*` to `SYSINFO_COMMANDS_ROCM_ONLY` — those answer "did the kernel module actually load and expose devices" more directly than `dkms status` does.
+
+=====================================================================================================
+Gary: What about this observation. Should it be done?
+5/2/2026 5:35pm ChatGPT
+
+5. **Environment file may omit ROCm PATH changes**
+   End environment still shows a plain PATH without `/opt/rocm/bin` . Since non-login SSH commands may not source `/etc/profile.d/rocm.sh`, use explicit `/opt/rocm/bin/...` paths or source the profile file in validation commands.
+
+
+=====================================================================================================
+Gary: Gary look into this.
+The `commands_executed.sh` file has `#!/usr/bin/env bash` at the top but the comment immediately below says "do NOT run locally." If it's not meant to be executed, drop the shebang — or convert it into something that *is* runnable on a fresh remote (it's most of the way there already).
+
+=====================================================================================================
+Gary: Lot of research on this...
+Color code the output like the format in setup_rocm_full_45_20260427.sh.
+
+
+
+=====================================================================================================
+Gary: Thinking about this.
+**The first reboot (`apt upgrade && reboot`) is often unnecessary.** Plain `apt upgrade` only requires a reboot if it touched the kernel, libc, or initramfs. Check `/var/run/reboot-required` after the upgrade and skip the reboot otherwise — saves ~30s in the common case where the image is already current (your run.log shows the upgrade only re-installed config files, no kernel change).
+
+
+=================================================================================
+==============================================================================
+===============================================================================
+
+

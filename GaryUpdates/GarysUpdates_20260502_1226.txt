@@ -1,0 +1,276 @@
+Color code the output like the format in setup_rocm_full_45_20260427.sh.
+
+Update rocm-runtime-repo-rvs-rocblas_20260502_1126_SaveDirectoryFiles.sh
+
+Saving log files. Feedback for rocm-runtime-repo-rvs-rocblas.sh
+  
+Provide feedback on this method of saving log files
+for a script that installs ROCm, downloads the ROCm repo, installs RVS, and compiles 
+rocbench.
+
+========================================================
+Make the top level directory name "outputs".
+
+========================================================
+Make the next level directory name of the format YYYYMMDD_HHMMSS
+
+========================================================
+Put all of the output files in the outputs/YYYYMMDD_HHMMSS directory.
+
+
+
+========================================================
+Save all of the output of the script to a file named "run.log".
+
+
+========================================================
+Save each of the commands run to a file named "commands_executed.sh".
+
+Use this format for the commands_executed.sh file:
+#!/usr/bin/env bash
+# ========================================
+# Command Execution Log
+# Run Directory : outputs/20260502_141530
+# Started       : 2026-05-02 14:15:30 UTC
+# Script        : rocm-runtime-repo-rvs-rocblas.sh
+# Hostname      : ubuntu-gpu-mi300x1-192gb-devcloud-atl1
+# ========================================
+
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")"
+
+# 2026-05-02 14:15:31 [RUN]
+date
+
+# 2026-05-02 14:15:32 [RUN]
+lsb_release -a
+
+# 2026-05-02 14:15:33 [RUN]
+uname -a
+
+# 2026-05-02 14:15:35 [RUN]
+sudo apt-get update
+
+
+
+========================================================
+Create a system_info.txt file. 
+Execute each of the following commands and save the results as follows:
+In the file, print a line of "==============================================", print the command on a line,
+print the results of the command starting on the next line, print a blank line.
+
+date  # Date
+lsb_release -a  # OS version & Ubuntu release
+uname -a  # Linux Kernel Version
+amd-smi version  # AMD SMI Tool & Library Versions
+lscpu | grep -E "Model name|Socket|Core|Thread|CPU\(s\)|MHz"  # CPU Model & Core Count
+rocm-smi --showproductname  # GPU Product SKU and Identification
+numactl --hardware  # NUMA Topology & Memory Layout
+free -h  # Memory (RAM)
+lsblk -o NAME,SIZE,TYPE,MOUNTPOINT  # Block Devices & Mount Points
+nproc --all && echo "Total CPU Threads: $(nproc --all)"  # Total CPU Thread Count
+rocm-smi --showmeminfo vram  # AMD GPU Details (Model, VRAM)
+rocm-smi  # GPU Live Telemetry (Temp, Power, Clocks)
+lspci -vv -d 1002: | grep -E 'AMD|LnkCap:|LnkSta:|Region'  # GPU PCIe Link & Memory Regions
+cat /opt/rocm/.info/version  # ROCm version
+dkms status  # Kernel Modules (DKMS) Status
+df -h  # Disk usage
+source /etc/os-release && printf '%s (%s)\n' "$PRETTY_NAME" "$VERSION_CODENAME"  # Ubuntu OS Version / Release
+amd-smi    # GPU Overview and Status
+amd-smi static | head -30    # GPU Hardware Identity
+
+
+
+
+
+========================================================
+Execute "printenv | grep -Ev 'KEY|TOKEN|SECRET|PASS' > env_variables.txt" and save the results to a file named env_variables.txt.
+
+
+
+
+========================================================
+Copy the entire executed script (preserving the name such as "rocm-runtime-repo-rvs-rocblas_20260502_1126_SaveDirectoryFiles.sh") to the save directory.
+
+
+
+========================================================
+Execute "journalctl" and save the results to the file with name journalctl.txt.
+
+
+
+
+
+========================================================
+Execute "dmesg -T" and save the results to the file with name dmesg.txt.
+
+
+
+
+========================================================
+Create a summary.txt file with the format as follows:
+
+Sample summary.txt
+
+================================================================
+  ROCm + RVS + rocBLAS Install — Run Summary
+================================================================
+
+  RESULT: PASS
+  (1 warning — see WARNINGS section below)
+
+----------------------------------------------------------------
+  Run Identification
+----------------------------------------------------------------
+  Script        : rocm-runtime-repo-rvs-rocblas.sh
+  Run directory : outputs/20260502_141530
+  Hostname      : ubuntu-gpu-mi300x1-192gb-devcloud-atl1
+  User          : root
+  Started       : 2026-05-02 14:15:30 UTC
+  Ended         : 2026-05-02 15:08:47 UTC
+  Duration      : 53m 17s
+  Exit code     : 0
+
+----------------------------------------------------------------
+  System
+----------------------------------------------------------------
+  OS            : Ubuntu 24.04.1 LTS (noble)
+  Kernel        : 6.8.0-45-generic
+  CPU           : AMD EPYC 9V84 96-Core Processor (192 threads)
+  Memory        : 1.5 TiB
+  GPU(s)        : 1 × AMD Instinct MI300X VF (192 GB HBM3)
+  Platform      : Linux Guest (SR-IOV virtualized)
+  Partition     : SPX / NPS1
+
+----------------------------------------------------------------
+  Installed
+----------------------------------------------------------------
+  ROCm          : 7.2.2
+  amdgpu driver : 6.16.13
+  VBIOS         : 00123529
+  AMD-SMI       : 26.2.2+671d39a71e
+  RVS           : 1.3.0.70202-86~24.04
+  rocBLAS       : built from source @ commit a1b2c3d (release/rocm-rel-7.2)
+
+----------------------------------------------------------------
+  Phases
+----------------------------------------------------------------
+  [PASS]  apt update + upgrade               1m 24s
+  [PASS]  ROCm repository setup              0m 12s
+  [PASS]  ROCm runtime install               4m 38s
+  [PASS]  AMD-SMI install                    0m 31s
+  [PASS]  RVS install                        0m 47s
+  [PASS]  rocBLAS source clone               0m 22s
+  [PASS]  rocBLAS build                     42m 11s
+  [PASS]  rocBLAS install                    1m 03s
+  [PASS]  RVS validation (6 tests)           1m 49s
+
+----------------------------------------------------------------
+  RVS Validation Results
+----------------------------------------------------------------
+  [PASS]  rcqt_single   ROCm config qualification
+  [PASS]  gpup_single   GPU properties enumeration
+  [PASS]  peqt_single   PCIe link state (Gen5 x16 confirmed)
+  [PASS]  pebb_single   Host-to-device bandwidth
+  [PASS]  gst_single    Sustained compute stress
+  [PASS]  iet_single    Power/thermal stress
+
+----------------------------------------------------------------
+  Warnings
+----------------------------------------------------------------
+  [WARN]  apt-get upgrade held back 5 packages.
+          See: apt-upgrade.log (line 142)
+          Held: linux-image-generic, linux-headers-generic, ...
+
+----------------------------------------------------------------
+  Errors
+----------------------------------------------------------------
+  None.
+
+----------------------------------------------------------------
+  File Index
+----------------------------------------------------------------
+  run.log                   Full transcript of the script
+  commands_executed.sh      Replayable record of every command
+  system_info.txt           System information including hardware and software.
+  env_variables.txt         Environment variables.
+  script.sh                 Copy of the install script as run.
+  journalctl.txt            Systemd log viewer per "journalctl" command.
+  dmesg.txt                 Kernel message buffer from "dmesg -T" command.
+  summary.txt               This file summarizing run.
+
+
+----------------------------------------------------------------
+  Next Steps
+----------------------------------------------------------------
+  - System was rebooted at 14:21:08; this summary covers the
+    full run including post-reboot Phase 2.
+  - Held-back kernel packages (see Warnings) should be reviewed.
+    Run `sudo apt list --upgradable` to inspect, then upgrade
+    deliberately and re-run RVS afterward.
+  - rocBLAS test suite was NOT run as part of this script.
+    To run: `cd /root/rocBLAS/build && ./rocblas-test --gtest_filter=*quick*`
+
+================================================================
+  Generated 2026-05-02 15:08:47 UTC by rocm-runtime-repo-rvs-rocblas.sh
+================================================================
+
+
+
+========================================================
+Ensure that upon rebooting the server, all of the log and output files continue to be written and do not get overwritten after the reboot.
+
+
+
+
+Please provide the script with the additional updates below, which I have created
+after reading your feedback.
+
+For commands_executed.sh, put everything on the local system and clarify with:
+# These commands were executed on $REMOTE_HOST via SSH. Do not run locally.
+
+
+UPDATING THESE INSTRUCTIONS:
+========================================================
+Save each of the commands run to a file named "commands_executed.sh".
+
+Use this format for the commands_executed.sh file:
+#!/usr/bin/env bash
+# ========================================
+# Command Execution Log
+# Run Directory : outputs/20260502_141530
+# Started       : 2026-05-02 14:15:30 UTC
+# Script        : rocm-runtime-repo-rvs-rocblas.sh
+# Hostname      : ubuntu-gpu-mi300x1-192gb-devcloud-atl1
+# ========================================
+
+# 2026-05-02 14:15:31 [RUN]
+date
+
+# 2026-05-02 14:15:32 [RUN]
+lsb_release -a
+
+# 2026-05-02 14:15:33 [RUN]
+uname -a
+
+# 2026-05-02 14:15:35 [RUN]
+sudo apt-get update
+
+
+
+Per your comments generate system_info twice and name the files:
+system_info_start.txt and system_info_end.txt.
+
+Also for system_info, I agree with your comments:
+Also, capture the exit code of each command in the file. 
+
+
+Per your comments, update env_variables.txt with
+printenv | grep -Eiv 'KEY|TOKEN|SECRET|PASS|AUTH|CRED|BEARER|PRIVATE|LICENSE' > env_variables.txt
+
+
+Keep journalctl and dmesg the same for now. Not changing things per your comments.
+
+The intention of this script is to run it remotely so at this time I am not worried about what rebooting will do.
